@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hidrogênio</title>
+    <style>
+        body { margin: 0; background-color: #050505; overflow: hidden; font-family: sans-serif; }
+        #info { position: absolute; top: 10px; left: 10px; color: rgb(255, 255, 255); pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h1>Átomo de Hidrogênio</h1>
+        <p>Modelo: Densidade de Probabilidade (Estado 1s)</p>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- Configuração da Cena ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        camera.position.z = 5;
+
+        // --- Núcleo (Próton) ---
+        const protonGeom = new THREE.SphereGeometry(0.15, 32, 32);
+        const protonMat = new THREE.MeshStandardMaterial({ 
+            color: 0xff0000, 
+            emissive: 0xff0000, 
+            emissiveIntensity: 0.5 
+        });
+        const proton = new THREE.Mesh(protonGeom, protonMat);
+        scene.add(proton);
+
+        // Luz pontual no núcleo para efeito visual
+        const light = new THREE.PointLight(0xffffff, 2, 10);
+        scene.add(light);
+
+        // --- Nuvem de Elétrons (Simulação de |ψ|²) ---
+        const particleCount = 15000;
+        const positions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+        
+        const a0 = 1.0; // Raio de Bohr normalizado para a simulação
+
+        for (let i = 0; i < particleCount; i++) {
+            // Usando amostragem por rejeição ou transformação inversa para distribuir pontos
+            // seguindo a densidade de probabilidade radial: P(r) = r² * e^(-2r/a0)
+            
+            // Gerando coordenadas esféricas aleatórias
+            const u = Math.random();
+            const v = Math.random();
+            const theta = 2 * Math.PI * u;
+            const phi = Math.acos(2 * v - 1);
+            
+            // Distribuição radial baseada na função de onda 1s
+            // Simplificação estatística para visualização:
+            const r = -0.5 * a0 * Math.log(1 - Math.random() * 0.99) * (1 + Math.random() * 2);
+
+            const x = r * Math.sin(phi) * Math.cos(theta);
+            const y = r * Math.sin(phi) * Math.sin(theta);
+            const z = r * Math.cos(phi);
+
+            positions[i * 3] = x;
+            positions[i * 3 + 1] = y;
+            positions[i * 3 + 2] = z;
+
+            // Cores: mais brilhante perto do núcleo, sumindo na borda
+            const intensity = Math.exp(-r / a0);
+            colors[i * 3] = 0.2;      // R
+            colors[i * 3 + 1] = 0.6 * intensity; // G
+            colors[i * 3 + 2] = 1.0 * intensity; // B
+        }
+
+        const cloudGeometry = new THREE.BufferGeometry();
+        cloudGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        cloudGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const cloudMaterial = new THREE.PointsMaterial({
+            size: 0.02,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending
+        });
+
+        const electronCloud = new THREE.Points(cloudGeometry, cloudMaterial);
+        scene.add(electronCloud);
+
+        // --- Animação ---
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Pequena rotação para dar profundidade
+            electronCloud.rotation.y += 0.002;
+            electronCloud.rotation.x += 0.001;
+            
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>

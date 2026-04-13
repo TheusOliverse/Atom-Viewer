@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Atom - Bohr</title>
+    <style>
+        body {
+            margin: 0;
+            background: #050505;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+            color: #fbff00;
+        }
+
+        input {
+            width: 100%;
+            background: #332c00;
+            border: 1px solid #e1ff00;
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #f6ff00;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background: #b4bd00;
+        }
+
+        .stats {
+            margin-top: 10px;
+            font-size: 0.8em;
+            color: #aaa;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #f6ff00;
+            width: 250px;
+            backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="ui">
+        <h3>Configuração</h3>
+        <div class="control-group">
+            <label>Prótons (Z):</label>
+            <input type="number" id="p" value="6" min="1" max="118">
+        </div>
+
+        <div class="control-group">
+            <label>Nêutrons (N):</label>
+            <input type="number" id="n" value="6" min="0" max="180">
+        </div>
+
+        <div class="control-group">
+            <label>Elétrons (e⁻):</label>
+            <input type="number" id="e" value="6" min="1" max="118">
+        </div>
+
+        <button onclick="buildBohr()">Atualizar Átomo</button>
+
+        <div id="camadas-info" class="info"></div>
+    </div>
+
+    <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+        let scene, camera, renderer, controls, atomGroup;
+        let electronsArray = [];
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(10, 10, 15);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+
+            const light = new THREE.PointLight(0xffffff, 100);
+            light.position.set(5, 5, 5);
+            scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+            scene.add(light);
+
+            atomGroup = new THREE.Group();
+            scene.add(atomGroup);
+
+            window.buildBohr = buildBohr;
+            buildBohr();
+            animate();
+        }
+
+        function buildBohr() {
+            // Limpeza
+            while (atomGroup.children.length > 0) atomGroup.remove(atomGroup.children[0]);
+            electronsArray = [];
+
+            const p = parseInt(document.getElementById('p').value);
+            const n = parseInt(document.getElementById('n').value);
+            const e = parseInt(document.getElementById('e').value);
+
+            // 1. Núcleo (Prótons e Nêutrons)
+            const nucRadius = 0.2;
+            const sphereGeo = new THREE.SphereGeometry(nucRadius, 12, 12);
+            for (let i = 0; i < (p + n); i++) {
+                const mat = new THREE.MeshPhongMaterial({ color: i < p ? 0xff4444 : 0x888888 });
+                const mesh = new THREE.Mesh(sphereGeo, mat);
+                const pos = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(Math.random() * 0.6);
+                mesh.position.copy(pos);
+                atomGroup.add(mesh);
+            }
+
+            // 2. Órbitas e Elétrons (K, L, M, N...)
+            const shells = [2, 8, 18, 32, 32, 18, 8]; // Capacidade máxima de cada camada
+            let remE = e;
+            let infoText = "Distribuição: ";
+
+            for (let i = 0; i < shells.length; i++) {
+                if (remE <= 0) break;
+                const take = Math.min(remE, shells[i]);
+                const radius = (i + 1) * 3;
+
+                // Desenhar o anel da órbita
+                const ringGeo = new THREE.RingGeometry(radius - 0.02, radius + 0.02, 64);
+                const ringMat = new THREE.MeshBasicMaterial({ color: 0x444444, side: THREE.DoubleSide, transparent: true, opacity: 0.3 });
+                const ring = new THREE.Mesh(ringGeo, ringMat);
+                ring.rotation.x = Math.PI / 2;
+                atomGroup.add(ring);
+
+                // Adicionar elétrons à órbita
+                for (let j = 0; j < take; j++) {
+                    const eGeo = new THREE.SphereGeometry(0.15, 12, 12);
+                    const eMat = new THREE.MeshPhongMaterial({ color: 0x00ffcc, emissive: 0x00ffcc, emissiveIntensity: 0.5 });
+                    const eMesh = new THREE.Mesh(eGeo, eMat);
+
+                    const angle = (j / take) * Math.PI * 2;
+                    const speed = 0.02 / (i + 1); // Elétrons externos são mais lentos (Kepleriano)
+
+                    electronsArray.push({
+                        mesh: eMesh,
+                        angle: angle,
+                        radius: radius,
+                        speed: speed
+                    });
+                    atomGroup.add(eMesh);
+                }
+
+                infoText += `${take} `;
+                remE -= take;
+            }
+            document.getElementById('camadas-info').innerText = infoText;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            electronsArray.forEach(e => {
+                e.angle += e.speed;
+                e.mesh.position.x = Math.cos(e.angle) * e.radius;
+                e.mesh.position.z = Math.sin(e.angle) * e.radius;
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

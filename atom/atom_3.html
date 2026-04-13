@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Atom III</title>
+    <style>
+        body {
+            margin: 0;
+            background: #050505;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #f6ff00;
+            width: 250px;
+            backdrop-filter: blur(5px);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+            color: #fbff00;
+        }
+
+        input {
+            width: 100%;
+            background: #332c00;
+            border: 1px solid #e1ff00;
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #f6ff00;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background: #b4bd00;
+        }
+
+        .stats {
+            margin-top: 10px;
+            font-size: 0.8em;
+            color: #aaa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="ui">
+        <h3>Configuração</h3>
+
+        <div class="control-group">
+            <label>Prótons (Z):</label>
+            <input type="number" id="p" value="6" min="1" max="118">
+        </div>
+
+        <div class="control-group">
+            <label>Nêutrons (N):</label>
+            <input type="number" id="n" value="6" min="0" max="180">
+        </div>
+
+        <div class="control-group">
+            <label>Elétrons (e⁻):</label>
+            <input type="number" id="e" value="6" min="1" max="118">
+        </div>
+
+
+        <button onclick="rebuildAtom()">Atualizar Átomo</button>
+        <div class="legend" id="config-text">Aguardando...</div>
+    </div>
+
+    <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+        let scene, camera, renderer, controls, atomGroup;
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(15, 10, 20);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+
+            const light = new THREE.PointLight(0xffffff, 2);
+            light.position.set(10, 10, 10);
+            scene.add(new THREE.AmbientLight(0x404040, 2));
+            scene.add(light);
+
+            atomGroup = new THREE.Group();
+            scene.add(atomGroup);
+
+            window.rebuildAtom = rebuildAtom;
+            rebuildAtom();
+            animate();
+        }
+
+        // Funções de densidade de probabilidade (Simplificadas das Harmônicas Esféricas)
+        const OrbitalMath = {
+            s: () => ({ rMod: 1, pMod: 1 }), // Uniforme
+            p: (theta, phi) => ({
+                rMod: 1.2,
+                pMod: Math.pow(Math.cos(phi), 2) // Lóbulos no eixo Z (simplificado)
+            }),
+            d: (theta, phi) => ({
+                rMod: 1.5,
+                pMod: Math.pow(Math.sin(2 * phi), 2) * Math.pow(Math.cos(theta), 2) // Trevo
+            }),
+            f: (theta, phi) => ({
+                rMod: 2.0,
+                pMod: Math.pow(Math.sin(3 * phi), 2) // Multi-lobado
+            })
+        };
+
+        function createOrbital(n, type, count) {
+            const particles = count * 800;
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(particles * 3);
+            const colors = new Float32Array(particles * 3);
+
+            const baseRadius = n * 3;
+            const colorPalette = { s: [0, 0.8, 1], p: [1, 0.2, 0.2], d: [0.2, 1, 0.2], f: [1, 0.8, 0] };
+
+            for (let i = 0; i < particles; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI;
+
+                const math = OrbitalMath[type](theta, phi);
+
+                // Rejeição estatística para criar a "nuvem"
+                const prob = math.pMod * (1 / (n * n));
+                if (Math.random() > prob && type !== 's') { i--; continue; }
+
+                const r = baseRadius + (Math.random() - 0.5) * 2;
+
+                pos[i * 3] = r * Math.sin(phi) * Math.cos(theta) * math.rMod;
+                pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta) * math.rMod;
+                pos[i * 3 + 2] = r * Math.cos(phi) * math.rMod;
+
+                const c = colorPalette[type];
+                colors[i * 3] = c[0];
+                colors[i * 3 + 1] = c[1];
+                colors[i * 3 + 2] = c[2];
+            }
+
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            return new THREE.Points(geo, new THREE.PointsMaterial({
+                size: 0.08,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.4,
+                blending: THREE.AdditiveBlending
+            }));
+        }
+
+        function rebuildAtom() {
+            while (atomGroup.children.length > 0) atomGroup.remove(atomGroup.children[0]);
+
+            const eCount = parseInt(document.getElementById('e').value);
+            const pCount = parseInt(document.getElementById('p').value);
+            const nCount = parseInt(document.getElementById('n').value);
+
+            // Núcleo Realista
+            const nucGeo = new THREE.SphereGeometry(0.2, 8, 8);
+            for (let i = 0; i < (pCount + nCount); i++) {
+                const m = new THREE.Mesh(nucGeo, new THREE.MeshPhongMaterial({
+                    color: i < pCount ? 0xff0000 : 0x666666,
+                    shininess: 100
+                }));
+                const r = Math.random() * 0.7;
+                const t = Math.random() * Math.PI * 2;
+                const f = Math.random() * Math.PI;
+                m.position.set(r * Math.sin(f) * Math.cos(t), r * Math.sin(f) * Math.sin(t), r * Math.cos(f));
+                atomGroup.add(m);
+            }
+
+            // Distribuição de Pauling
+            const levels = [
+                { n: 1, t: 's', cap: 2 }, { n: 2, t: 's', cap: 2 }, { n: 2, t: 'p', cap: 6 },
+                { n: 3, t: 's', cap: 2 }, { n: 3, t: 'p', cap: 6 }, { n: 4, t: 's', cap: 2 },
+                { n: 3, t: 'd', cap: 10 }, { n: 4, t: 'p', cap: 6 }, { n: 5, t: 's', cap: 2 },
+                { n: 4, t: 'd', cap: 10 }, { n: 5, t: 'p', cap: 6 }, { n: 6, t: 's', cap: 2 },
+                { n: 4, t: 'f', cap: 14 }
+            ];
+
+            let rem = eCount;
+            let configStr = "";
+            levels.forEach(l => {
+                if (rem <= 0) return;
+                const take = Math.min(rem, l.cap);
+                atomGroup.add(createOrbital(l.n, l.t, take));
+                configStr += `${l.n}${l.t}<sup>${take}</sup> `;
+                rem -= take;
+            });
+
+            document.getElementById('config-text').innerHTML = "Camadas: " + configStr;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            atomGroup.rotation.y += 0.002;
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

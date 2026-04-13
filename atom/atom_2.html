@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Atom II</title>
+    <style>
+        body {
+            margin: 0;
+            background: #050505;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #f6ff00;
+            width: 250px;
+            backdrop-filter: blur(5px);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+            color: #fbff00;
+        }
+
+        input {
+            width: 100%;
+            background: #332c00;
+            border: 1px solid #e1ff00;
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #f6ff00;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background: #b4bd00;
+        }
+
+        .stats {
+            margin-top: 10px;
+            font-size: 0.8em;
+            color: #aaa;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="ui">
+        <h3>Configuração</h3>
+
+        <div class="control-group">
+            <label>Prótons (Z):</label>
+            <input type="number" id="protons" value="6" min="1" max="118">
+        </div>
+
+        <div class="control-group">
+            <label>Nêutrons (N):</label>
+            <input type="number" id="neutrons" value="6" min="0" max="180">
+        </div>
+
+        <div class="control-group">
+            <label>Elétrons (e⁻):</label>
+            <input type="number" id="electrons" value="6" min="1" max="118">
+        </div>
+
+        <button onclick="updateAtom()">Atualizar Átomo</button>
+
+        <p id="info" style="font-size: 0.8em;"></p>
+    </div>
+
+    <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        let scene, camera, renderer, atomGroup;
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 15;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            const pointLight = new THREE.PointLight(0xffffff, 1);
+            pointLight.position.set(10, 10, 10);
+            scene.add(pointLight);
+
+            atomGroup = new THREE.Group();
+            scene.add(atomGroup);
+
+            animate();
+            updateAtom();
+        }
+
+        // Lógica de distribuição de elétrons (Simplificada: Linus Pauling)
+        function getElectronConfig(n) {
+            const order = ['1s', '2s', '2p', '3s', '3p', '4s', '3d', '4p', '5s', '4d', '5p', '6s', '4f', '5d', '6p', '7s', '5f', '6d', '7p'];
+            const capacity = { s: 2, p: 6, d: 10, f: 14 };
+            let config = [];
+            let remaining = n;
+
+            for (let orbital of order) {
+                let type = orbital.slice(-1);
+                let level = parseInt(orbital[0]);
+                let fill = Math.min(remaining, capacity[type]);
+                if (fill > 0) {
+                    config.push({ level, type, count: fill });
+                    remaining -= fill;
+                }
+                if (remaining <= 0) break;
+            }
+            return config;
+        }
+
+        function createOrbitalCloud(level, type, count) {
+            const particleCount = count * 500; // Densidade da nuvem
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            const colors = new Float32Array(particleCount * 3);
+
+            const radiusBase = level * 2;
+
+            for (let i = 0; i < particleCount; i++) {
+                let x, y, z;
+
+                // Modelo de probabilidade simplificado baseado no tipo de orbital
+                if (type === 's') {
+                    // Esférico: Distribuição Gaussiana em torno do raio
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos((Math.random() * 2) - 1);
+                    const r = radiusBase + (Math.random() - 0.5) * 0.8;
+                    x = r * Math.sin(phi) * Math.cos(theta);
+                    y = r * Math.sin(phi) * Math.sin(theta);
+                    z = r * Math.cos(phi);
+                } else {
+                    // Halteres (p, d, f): Simplificado usando sen/cos para criar lobos
+                    const u = Math.random() * Math.PI * 2;
+                    const v = Math.random() * Math.PI;
+                    const r = radiusBase + (Math.random() * 2);
+                    const pShape = Math.abs(Math.cos(v)); // Concentra nos polos
+                    x = r * Math.sin(v) * Math.cos(u) * pShape;
+                    y = r * Math.sin(v) * Math.sin(u) * pShape;
+                    z = r * Math.cos(v);
+                }
+
+                positions[i * 3] = x;
+                positions[i * 3 + 1] = y;
+                positions[i * 3 + 2] = z;
+
+                colors[i * 3] = 0.2 + (level * 0.1);
+                colors[i * 3 + 1] = 0.4 + (Math.random() * 0.5);
+                colors[i * 3 + 2] = 1.0;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const material = new THREE.PointsMaterial({
+                size: 0.05,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.6,
+                blending: THREE.AdditiveBlending
+            });
+
+            return new THREE.Points(geometry, material);
+        }
+
+        window.updateAtom = function () {
+            while (atomGroup.children.length > 0) atomGroup.remove(atomGroup.children[0]);
+
+            const p = parseInt(document.getElementById('protons').value);
+            const n = parseInt(document.getElementById('neutrons').value);
+            const e = parseInt(document.getElementById('electrons').value);
+
+            // Núcleo (Prótons e Nêutrons compactados)
+            const nucleusGeom = new THREE.SphereGeometry(0.15, 8, 8);
+            for (let i = 0; i < (p + n); i++) {
+                const mat = new THREE.MeshPhongMaterial({ color: i < p ? 0xff3333 : 0xcccccc });
+                const mesh = new THREE.Mesh(nucleusGeom, mat);
+                mesh.position.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(Math.random() * 0.5);
+                atomGroup.add(mesh);
+            }
+
+            // Elétrons em Orbitais
+            const config = getElectronConfig(e);
+            config.forEach(orb => {
+                const cloud = createOrbitalCloud(orb.level, orb.type, orb.count);
+                atomGroup.add(cloud);
+            });
+
+            document.getElementById('info').innerText = `Configuração: ${config.map(c => `${c.level}${c.type}${c.count}`).join(' ')}`;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            atomGroup.rotation.y += 0.005;
+            atomGroup.rotation.x += 0.002;
+            renderer.render(scene, camera);
+        }
+
+        init();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+
+</html>
